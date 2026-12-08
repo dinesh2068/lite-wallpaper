@@ -152,6 +152,22 @@ foreach ($name in @('package.json', 'Install.ps1', 'Install.cmd', 'Uninstall.ps1
     Copy-Item -LiteralPath (Join-Path $source $name) -Destination (Join-Path $destination $name) -Force
 }
 
+# Verify the copied payload before registering shortcuts or reporting success.
+foreach ($file in $manifest.files) {
+    $installedFile = Join-Path $destination $file.name
+    if (-not (Test-Path -LiteralPath $installedFile -PathType Leaf)) {
+        throw "Installed file missing: $installedFile. Check Windows Security protection history and folder permissions."
+    }
+    if ((Get-FileHash -LiteralPath $installedFile -Algorithm SHA256).Hash -ne $file.sha256) {
+        throw "Installed file verification failed: $installedFile"
+    }
+}
+foreach ($required in @('LiteWallpaper.exe', 'LiteWallpaper.Runtime.exe')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $destination $required) -PathType Leaf)) {
+        throw "Required executable missing: $required"
+    }
+}
+
 $destFull = [IO.Path]::GetFullPath($destination)
 New-Item -Path 'HKCU:\Software\LiteWallpaper' -Force | Out-Null
 Set-ItemProperty -LiteralPath 'HKCU:\Software\LiteWallpaper' -Name 'InstallPath' -Value $destFull
@@ -217,10 +233,14 @@ if ($emptyStore) {
     $initial = @{ schema = 1; defaults_version = 1; optimizer_preset = 'efficient'; path = ''; output = 'primary'; fit = 'fill'; drafts = @() }
     [IO.File]::WriteAllText($selectionFile, ($initial | ConvertTo-Json -Depth 8 -Compress), [Text.UTF8Encoding]::new($false))
 }
-if ($startupEnabled) {
-    Set-LiteStartupTask $old
-} elseif ($StartWithWindows -ieq 'false') {
-    Remove-LiteStartupTask ''
+try {
+    if ($startupEnabled) {
+        Set-LiteStartupTask $old
+    } elseif ($StartWithWindows -ieq 'false') {
+        Remove-LiteStartupTask ''
+    }
+} catch {
+    Write-Warning "Optional startup configuration failed: $($_.Exception.Message). Installation will continue."
 }
 
 if ($wasActive -and (Test-Path $configFile)) {
@@ -229,6 +249,11 @@ if ($wasActive -and (Test-Path $configFile)) {
     $tmpConfig = "$configFile.$PID.pending"
     [IO.File]::WriteAllText($tmpConfig, ($saved | ConvertTo-Json -Depth 16 -Compress), [Text.UTF8Encoding]::new($false))
     Move-Item -LiteralPath $tmpConfig -Destination $configFile -Force
+}
+foreach ($required in @('LiteWallpaper.exe', 'LiteWallpaper.Runtime.exe')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $destination $required) -PathType Leaf)) {
+        throw "Required executable disappeared during installation: $required. Check Windows Security protection history."
+    }
 }
 Write-Host 'Installation complete. Your library, settings and playlists were preserved.'
 if (-not $NoLaunch) { Start-Process -FilePath $installedUi }
