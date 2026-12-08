@@ -4834,22 +4834,54 @@ fn run_job(
                     }
                     command.arg("--settings-file").arg(&settings_file);
                     use std::os::windows::process::CommandExt;
-                    command
+                    // Capture early startup failures from the GUI-subsystem child.
+                    let log_path = directory.join("runtime-launch.log");
+                    let log = std::fs::File::create(&log_path)
+                        .map_err(|error| Error::new(format!("Runtime launch log: {error}")))?;
+                    let stderr = log.try_clone()
+                        .map_err(|error| Error::new(format!("Runtime launch log: {error}")))?;
+                    let mut child = command
                         .creation_flags(0x08000000)
+                        .stdout(std::process::Stdio::from(log))
+                        .stderr(std::process::Stdio::from(stderr))
                         .spawn()
                         .map_err(|error| {
                             Error::new(format!("Launch Lite Wallpaper runtime: {error}"))
                         })?;
-                    for _ in 0..160 {
-                        std::thread::sleep(Duration::from_millis(25));
-                        let current = status_value(identity);
-                        if text(&current, "state", "not-running") != "not-running" {
-                            break;
+                    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+                    let mut last_ipc_error = String::new();
+                    loop {
+                        match status(identity) {
+                            Ok(current) if text(&current, "product", "") == "Lite Wallpaper" => {
+                                break;
+                            }
+                            Ok(_) => {}
+                            Err(error) => last_ipc_error = error.to_string(),
                         }
-                    }
-                    let current = status_value(identity);
-                    if text(&current, "product", "") != "Lite Wallpaper" {
-                        return Err(Error::new("Packaged runtime did not become ready"));
+                        if let Some(exit) = child.try_wait().map_err(|error| {
+                            Error::new(format!("Check runtime process: {error}"))
+                        })? {
+                            let log = std::fs::read_to_string(&log_path).unwrap_or_default();
+                            let detail = log.lines().find_map(|line| {
+                                Json::parse(line).ok().and_then(|reply| {
+                                    reply.str_field("error").map(str::to_owned)
+                                })
+                            }).filter(|value| !value.is_empty()).unwrap_or_else(|| {
+                                log.lines().find(|line| line.starts_with("Lite Wallpaper:"))
+                                    .unwrap_or("").to_owned()
+                            });
+                            return Err(Error::new(format!(
+                                "Runtime exited ({exit}): {}. See runtime-launch.log",
+                                if detail.is_empty() { "no startup error recorded" } else { &detail }
+                            )));
+                        }
+                        if std::time::Instant::now() >= deadline {
+                            return Err(Error::new(format!(
+                                "Runtime did not respond within 20 seconds. {} See runtime-launch.log",
+                                last_ipc_error
+                            )));
+                        }
+                        std::thread::sleep(Duration::from_millis(100));
                     }
                     for _ in 0..80 {
                         let polled = status_value(identity);
