@@ -4807,6 +4807,24 @@ fn run_job(
                     "image" => ("--set-image", "set-image"),
                     _ => ("--set-video", "set-video"),
                 };
+                // Cached preview metadata can outlive the poster file.
+                // Regenerate a missing or unreadable poster from the selected media.
+                let mut poster = context.poster.clone();
+                if kind != "image"
+                    && (poster.is_empty()
+                        || imaging::validate_image(Path::new(&poster)).is_err())
+                {
+                    let cache = directory.join("Library");
+                    std::fs::create_dir_all(&cache)
+                        .map_err(|error| Error::new(format!("Poster cache: {error}")))?;
+                    let image = cache.join(format!("{}.png", guid_string()));
+                    let preview = media_jobs::make_preview(Path::new(&context.path), &image)?;
+                    poster = text(&preview, "poster", "");
+                    if poster.is_empty() || !Path::new(&poster).is_file() {
+                        return Err(Error::new("Could not regenerate wallpaper poster from selected media"));
+                    }
+                    imaging::validate_image(Path::new(&poster))?;
+                }
                 let current = status_value(identity);
                 if text(&current, "state", "not-running") == "not-running" {
                     let engine = runtime_executable()?;
@@ -4820,8 +4838,8 @@ fn run_job(
                         .arg(&context.fit)
                         .arg("--monitor-mode")
                         .arg(&context.monitor_mode);
-                    if kind != "image" && !context.poster.is_empty() {
-                        command.arg("--poster").arg(&context.poster);
+                    if kind != "image" && !poster.is_empty() {
+                        command.arg("--poster").arg(&poster);
                     }
                     if !context.output.is_empty() {
                         command.arg("--output").arg(&context.output);
@@ -4908,7 +4926,7 @@ fn run_job(
                     command.verb = ipc_verb.into();
                     command.path = context.path.clone();
                     if kind != "image" {
-                        command.poster = context.poster.clone();
+                        command.poster = poster;
                     }
                     command.fit = context.fit.clone();
                     command.monitor_mode = context.monitor_mode.clone();
