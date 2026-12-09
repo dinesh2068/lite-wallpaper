@@ -28,8 +28,11 @@ fn playback_settings_validation_and_round_trip() {
     let fresh = PlaybackSettings::default();
     assert_eq!(
         fresh.behavior,
-        performance_preset("balanced").unwrap().behavior
+        performance_preset("efficiency").unwrap().behavior
     );
+    let balanced = performance_preset("balanced").unwrap();
+    assert_eq!(balanced.behavior.fullscreen, "pause");
+    assert_eq!(balanced.behavior.power, "reduce");
     assert_eq!(fresh.rate_milli, 1000);
     assert!(fresh.visual.neutral());
     let mut customized = fresh.json();
