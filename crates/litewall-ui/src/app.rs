@@ -4074,7 +4074,7 @@ impl App {
         let cached = self.library.find(&first);
         if let Some(index) = cached {
             if self.library.fresh(&self.library.entries[index])
-                && number(&self.library.entries[index], "compatibility_version") == 7.0
+                && number(&self.library.entries[index], "compatibility_version") == 8.0
                 && self.relinking.is_empty()
             {
                 self.select_library(index, false);
@@ -4156,7 +4156,7 @@ impl App {
         self.path = first.clone();
         if let Some(index) = self.library.find(&first) {
             if self.library.fresh(&self.library.entries[index])
-                && number(&self.library.entries[index], "compatibility_version") == 7.0
+                && number(&self.library.entries[index], "compatibility_version") == 8.0
             {
                 self.select_library(index, false);
                 return;

@@ -201,6 +201,24 @@ pub fn progressive_interlace(value: Option<u32>) -> bool {
     value.is_none_or(|value| matches!(value, 0 | 2 | 7))
 }
 
+/// Missing container timing is not a codec failure. The renderer uses a
+/// conservative nominal period only when a decoded sample lacks duration;
+/// presentation remains driven by the actual sample timestamps.
+pub fn nominal_rate(
+    media_type: &windows::Win32::Media::MediaFoundation::IMFMediaType,
+) -> Result<(u32, u32)> {
+    use windows::Win32::Media::MediaFoundation::MF_MT_FRAME_RATE;
+    match mf_ratio(media_type, &MF_MT_FRAME_RATE) {
+        Ok((n, d)) if n != 0 && d != 0 => {
+            if n < d || u64::from(n) > 240 * u64::from(d) {
+                return Err(Error::new("Nominal frame rate outside 1..240 FPS"));
+            }
+            Ok((n, d))
+        }
+        _ => Ok((30, 1)),
+    }
+}
+
 pub fn rejection(media_type: &windows::Win32::Media::MediaFoundation::IMFMediaType) -> Result<()> {
     use windows::Win32::Media::MediaFoundation::*;
     let codec = unsafe { media_type.GetGUID(&MF_MT_SUBTYPE) }
@@ -224,22 +242,7 @@ pub fn rejection(media_type: &windows::Win32::Media::MediaFoundation::IMFMediaTy
     {
         return Err(Error::new("Video exceeds maximum pixel budget"));
     }
-    let mut numerator = 0u32;
-    let mut denominator = 0u32;
-    if mf_ratio(media_type, &MF_MT_FRAME_RATE)
-        .map(|(n, d)| {
-            numerator = n;
-            denominator = d;
-        })
-        .is_err()
-        || denominator == 0
-        || numerator == 0
-        || u64::from(numerator) > 240 * u64::from(denominator)
-    {
-        return Err(Error::new(
-            "Missing/invalid timing or nominal frame rate outside 1..240 FPS",
-        ));
-    }
+    nominal_rate(media_type)?;
     let _profile = unsafe { media_type.GetUINT32(&MF_MT_MPEG2_PROFILE) }.unwrap_or(0);
     if !progressive_interlace(unsafe { media_type.GetUINT32(&MF_MT_INTERLACE_MODE) }.ok()) {
         return Err(Error::new("Interlaced video is unsupported"));

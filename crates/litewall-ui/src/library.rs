@@ -145,7 +145,7 @@ impl Library {
         let flag = |key: &str| item.bool_field(key).unwrap_or(false);
         result.playable = flag("profile_candidate")
             && flag("preview_available")
-            && item.num_field("compatibility_version") == Some(7.0);
+            && item.num_field("compatibility_version") == Some(8.0);
         result.managed = paths::data_directory()
             .ok()
             .and_then(|directory| std::fs::canonicalize(directory.join("Prepared")).ok())

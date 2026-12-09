@@ -997,7 +997,7 @@ fn v2_audio_fps_cap_center_gif_and_monitor_modes() {
     let mut legacy = Json::object();
     legacy.set("speed", 1.5);
     let parsed_legacy = PlaybackSettings::parse(&legacy).unwrap();
-    assert_eq!(parsed_legacy.fps_cap, 0);
+    assert_eq!(parsed_legacy.fps_cap, 30);
     assert!(parsed_legacy.audio.muted);
     assert_eq!(parsed_legacy.audio.volume, 50);
 
@@ -1018,4 +1018,16 @@ fn v2_audio_fps_cap_center_gif_and_monitor_modes() {
     assert_eq!(cmd.verb, "set-video");
     assert_eq!(cmd.fit, "center");
     assert!(cmd.fix_fit);
+}
+
+#[test]
+fn efficiency_defaults_preserve_explicit_overrides() {
+    let defaults = PlaybackSettings::default();
+    assert_eq!(defaults.fps_cap, 30);
+    assert_eq!(defaults.behavior.fullscreen, "release");
+    assert_eq!(defaults.behavior.power, "pause");
+    let explicit = PlaybackSettings::parse(&Json::parse(r#"{"fps_cap":0,"behavior":{"fullscreen":"keep","power":"normal"}}"#).unwrap()).unwrap();
+    assert_eq!(explicit.fps_cap, 0);
+    assert_eq!(explicit.behavior.fullscreen, "keep");
+    assert_eq!(explicit.behavior.power, "normal");
 }

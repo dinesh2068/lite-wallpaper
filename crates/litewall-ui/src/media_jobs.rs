@@ -366,7 +366,7 @@ pub fn make_preview(video: &Path, image: &Path) -> Result<Json> {
             .set("coded_height", f64::from(gif.height))
             .set("rate_numerator", fps.round().max(1.0))
             .set("rate_denominator", 1.0)
-            .set("compatibility_version", 7);
+            .set("compatibility_version", 8);
         return Ok(result);
     }
     if kind == "image" {
@@ -400,7 +400,7 @@ pub fn make_preview(video: &Path, image: &Path) -> Result<Json> {
             .set("coded_height", f64::from(still.height))
             .set("rate_numerator", 0.0)
             .set("rate_denominator", 1.0)
-            .set("compatibility_version", 7);
+            .set("compatibility_version", 8);
         return Ok(result);
     }
     let facts = file_facts(video)?;
@@ -472,6 +472,10 @@ pub fn make_preview(video: &Path, image: &Path) -> Result<Json> {
     }
     let reader = reader.ok_or_else(|| Error::new("Open video"))?;
     let native = native.ok_or_else(|| Error::new("video information"))?;
+    let timing_estimated = rate == 0 || denominator == 0;
+    if timing_estimated {
+        (rate, denominator) = capability::nominal_rate(&native)?;
+    }
     let mut reason = capability::rejection(&native)
         .err()
         .map(|error| error.to_string())
@@ -562,6 +566,7 @@ pub fn make_preview(video: &Path, image: &Path) -> Result<Json> {
             },
         )
         .set("seconds", seconds)
+        .set("timing_nominal_fallback", timing_estimated)
         .set("bytes", facts.size as f64)
         .set("revision", facts.modified.to_string())
         .set("codec", capability::codec_name(&subtype))
@@ -584,7 +589,7 @@ pub fn make_preview(video: &Path, image: &Path) -> Result<Json> {
         .set("coded_height", f64::from(native_height))
         .set("rate_numerator", f64::from(rate))
         .set("rate_denominator", f64::from(denominator))
-        .set("compatibility_version", 7);
+        .set("compatibility_version", 8);
     let _ = VT_I8;
     let _ = prop_i64;
     Ok(result)

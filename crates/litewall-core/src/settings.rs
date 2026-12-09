@@ -25,10 +25,10 @@ pub struct BehaviorSettings {
 impl Default for BehaviorSettings {
     fn default() -> Self {
         Self {
-            fullscreen: "pause".into(),
+            fullscreen: "release".into(),
             focus: "keep".into(),
             covered: "pause".into(),
-            power: "reduce".into(),
+            power: "pause".into(),
         }
     }
 }
@@ -65,7 +65,7 @@ impl Default for PlaybackSettings {
     fn default() -> Self {
         Self {
             rate_milli: 1000,
-            fps_cap: 0,
+            fps_cap: 30,
             visual: VisualSettings::default(),
             behavior: BehaviorSettings::default(),
             audio: AudioSettings::default(),
@@ -167,10 +167,10 @@ impl PlaybackSettings {
         }
         if let Some(behavior) = value.get("behavior") {
             keys(behavior, &["fullscreen", "focus", "covered", "power"])?;
-            settings.behavior.fullscreen = field(behavior, "fullscreen", "pause")?;
+            settings.behavior.fullscreen = field(behavior, "fullscreen", "release")?;
             settings.behavior.focus = field(behavior, "focus", "keep")?;
             settings.behavior.covered = field(behavior, "covered", "pause")?;
-            settings.behavior.power = field(behavior, "power", "reduce")?;
+            settings.behavior.power = field(behavior, "power", "pause")?;
             if !matches!(
                 settings.behavior.fullscreen.as_str(),
                 "pause" | "keep" | "release"
@@ -231,9 +231,11 @@ pub fn performance_preset(name: &str) -> Result<PlaybackSettings> {
             settings.behavior.power = "pause".into();
         }
         "balanced" => {
+            settings.behavior.fullscreen = "pause".into();
             settings.behavior.power = "reduce".into();
         }
         "always" => {
+            settings.fps_cap = 0;
             settings.behavior = BehaviorSettings {
                 fullscreen: "keep".into(),
                 focus: "keep".into(),
